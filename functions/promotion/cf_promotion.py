@@ -481,6 +481,7 @@ class CinemaPromotionEngine:
 
     def _copy_file_to_folder(self, src_file_id: str, dst_folder_id: str, dst_name: str, content_type: str) -> dict[str, Any]:
         """Download raw bytes via signed URL and create/update target file using prepare_create/prepare_update."""
+        media_type = content_type.split(";", 1)[0].strip()
         rd = self.zo.call("zo.file.read", {"file_id": src_file_id, "format": "url"})
         with urllib.request.urlopen(rd["content"]["url"], timeout=120) as resp:
             raw = resp.read()
@@ -492,14 +493,16 @@ class CinemaPromotionEngine:
                 existing = e["file"]
                 break
         if existing:
-            prep = self.zo.call("zo.file.prepare_update", {"file_id": existing["id"], "content_type": content_type, "byte_length": len(raw)})
-            req = urllib.request.Request(prep["upload_url"], data=raw, method="PUT", headers={"Content-Type": content_type})
+            prep = self.zo.call("zo.file.prepare_update", {"file_id": existing["id"], "media_type": media_type, "byte_length": len(raw)})
+            put_headers = dict(prep.get("upload_headers") or {"Content-Type": media_type})
+            req = urllib.request.Request(prep["upload_url"], data=raw, method="PUT", headers=put_headers)
             with urllib.request.urlopen(req, timeout=120):
                 pass
             done = self.zo.call("zo.file.update", {"file_id": existing["id"], "expected_revision": existing["revision"], "upload_id": prep["upload_id"]})
             return {"file_id": done["id"], "version_id": done.get("current_version_id") or "", "bytes": len(raw), "sha256": sha}
-        prep = self.zo.call("zo.file.prepare_create", {"parent_folder_id": dst_folder_id, "name": dst_name, "content_type": content_type, "byte_length": len(raw)})
-        req = urllib.request.Request(prep["upload_url"], data=raw, method="PUT", headers={"Content-Type": content_type})
+        prep = self.zo.call("zo.file.prepare_create", {"parent_folder_id": dst_folder_id, "name": dst_name, "media_type": media_type, "byte_length": len(raw)})
+        put_headers = dict(prep.get("upload_headers") or {"Content-Type": media_type})
+        req = urllib.request.Request(prep["upload_url"], data=raw, method="PUT", headers=put_headers)
         with urllib.request.urlopen(req, timeout=120):
             pass
         done = self.zo.call("zo.file.create", {"upload_id": prep["upload_id"]})
@@ -809,22 +812,26 @@ class CinemaPromotionEngine:
         # Merge into Site/films.json with optimistic concurrency (expected_revision), preserving existing films.
         listed = self.zo.call("zo.kb.list", {"folder_id": self.site_folder_id})
         films_entry = next((e["file"] for e in listed.get("entries", []) if e.get("kind") == "file" and e["file"]["name"] == "films.json"), None)
+        from datetime import datetime, timezone
         entry_meta = dict(payload.get("catalog_entry") or {})
         entry_meta.update({
             "slug": slug,
             "piece_id": piece_id,
             "title": payload.get("title") or entry_meta.get("title") or slug,
+            "href": f"./films/{slug}.html",
             "file": f"films/{slug}.html",
             "html_file_id": html_file["file_id"],
             "html_bytes": html_file["bytes"],
+            "size_kb": round(html_file["bytes"] / 1024.0, 1),
             "html_sha256": html_file["sha256"],
-            "poster": f"films/{slug}-poster.png" if poster_info else entry_meta.get("poster"),
+            "poster": f"./films/{slug}-poster.png" if poster_info else entry_meta.get("poster"),
             "poster_file_id": poster_info["file_id"] if poster_info else None,
-            "mp4": f"films/{slug}.mp4" if mp4_info else None,
+            "mp4": f"./films/{slug}.mp4" if mp4_info else None,
             "mp4_file_id": mp4_info["file_id"] if mp4_info else None,
             "canon_edit_id": active["edit"]["id"],
             "runtime_version": "runtime-v4",
             "published_by": promoted_by,
+            "created_at": entry_meta.get("created_at") or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         })
         if films_entry:
             rd = self.zo.call("zo.file.read", {"file_id": films_entry["id"], "format": "text"})
@@ -833,6 +840,7 @@ class CinemaPromotionEngine:
                 films_list = [f for f in cur["films"] if f.get("slug") != slug]
                 films_list.insert(0, entry_meta)
                 cur["films"] = films_list
+                cur["updated_at"] = entry_meta["created_at"]
             elif isinstance(cur, list):
                 cur = [entry_meta] + [f for f in cur if f.get("slug") != slug]
             else:

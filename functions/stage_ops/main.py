@@ -319,8 +319,8 @@ def _op_check_similarity(zo: RuntimeZo, payload: dict[str, Any]) -> dict[str, An
     if not priors:
         return {"max_similarity": 0.0, "matches": []}
     texts = [cand] + [p["text"] if isinstance(p, dict) else str(p) for p in priors]
-    resp = _wait_run(zo, zo.call("zo.model.embed", {"workspace_id": zo.ws_id, "model": "voyage/voyage-4", "input": texts}))
-    vecs = [e["embedding"] if isinstance(e, dict) else e for e in (resp.get("embeddings") or resp.get("data") or [])]
+    resp = _wait_run(zo, zo.call("zo.model.embed", {"workspace_id": zo.ws_id, "model": "voyage/voyage-4", "values": texts}))
+    vecs = [e["embedding"] if isinstance(e, dict) and "embedding" in e else (e["values"] if isinstance(e, dict) and "values" in e else e) for e in (resp.get("embeddings") or resp.get("vectors") or resp.get("data") or [])]
 
     def cos(a, b):
         dot = sum(x * y for x, y in zip(a, b))

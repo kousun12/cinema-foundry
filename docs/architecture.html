@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Cinema Foundry v2 — System &amp; Behavioral Architecture</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :root {
+    --bg: #ffffff;
+    --surface: #fafafa;
+    --surface-2: #f3f3f2;
+    --ink: #161616;
+    --ink-2: #525252;
+    --ink-3: #737373;
+    --line: rgba(0, 0, 0, 0.10);
+    --line-strong: rgba(0, 0, 0, 0.22);
+    --accent: #ff4f00;
+    --accent-ink: #b83700;
+    --accent-bg: #fff2eb;
+    --teal: #0f766e;
+    --teal-bg: #ecf9f7;
+    --cobalt: #2b59a2;
+    --cobalt-bg: #eef4fc;
+    --indigo: #4a44c8;
+    --indigo-bg: #f0effc;
+    --ok: #15803d;
+    --ok-bg: #eaf7ee;
+    --danger: #b91c1c;
+    --danger-bg: #fef2f2;
+    --font-sans: "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --radius: 10px;
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 14.5px;
+    line-height: 1.58;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 40px 28px 88px;
+  }
+  header {
+    border-bottom: 1px solid var(--line-strong);
+    padding-bottom: 24px;
+    margin-bottom: 32px;
+  }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--accent-ink);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .eyebrow::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+  h1 {
+    font-size: clamp(28px, 4vw, 42px);
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+    margin: 0 0 12px;
+    font-weight: 650;
+  }
+  .subtitle {
+    font-size: 16.5px;
+    color: var(--ink-2);
+    max-width: 78ch;
+    margin: 0 0 16px;
+  }
+  .links {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+  .links a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: var(--line-strong);
+  }
+  .links a:hover { color: var(--accent-ink); text-decoration-color: var(--accent); }
+  nav.toc {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 28px;
+  }
+  nav.toc a {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    padding: 5px 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    text-decoration: none;
+    color: var(--ink-2);
+    background: var(--surface);
+  }
+  nav.toc a:hover { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-bg); }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin-bottom: 40px;
+  }
+  .kpi {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    background: var(--surface);
+  }
+  .kpi .val {
+    font-size: 20px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+  .kpi .lbl {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-3);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-top: 3px;
+  }
+  section {
+    margin-top: 48px;
+  }
+  .sec-kicker {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent-ink);
+    margin-bottom: 4px;
+  }
+  h2 {
+    font-size: 22px;
+    letter-spacing: -0.018em;
+    margin: 0 0 8px;
+    font-weight: 650;
+  }
+  p.lead {
+    color: var(--ink-2);
+    margin: 0 0 18px;
+    max-width: 82ch;
+  }
+  .diagram-card {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: #fcfcfc;
+    background-image: radial-gradient(rgba(0,0,0,0.065) 1px, transparent 1px);
+    background-size: 18px 18px;
+    padding: 18px;
+    overflow-x: auto;
+    margin: 16px 0 12px;
+  }
+  .diagram-card svg {
+    display: block;
+    width: 100%;
+    min-width: 820px;
+    height: auto;
+    font-family: var(--font-sans);
+  }
+  .caption {
+    font-size: 12.5px;
+    color: var(--ink-3);
+    margin: 6px 0 0;
+  }
+  .cols-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 16px;
+    margin-top: 14px;
+  }
+  .cols-3 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+    margin-top: 14px;
+  }
+  .card {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    background: var(--bg);
+  }
+  .card h3 {
+    font-size: 15px;
+    margin: 0 0 8px;
+    font-weight: 650;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .card ul {
+    margin: 0;
+    padding-left: 18px;
+    color: var(--ink-2);
+  }
+  .card li { margin-bottom: 5px; }
+  .pill {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 500;
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); border-color: rgba(21,128,61,0.24); }
+  .pill.warn { background: var(--accent-bg); color: var(--accent-ink); border-color: rgba(255,79,0,0.28); }
+  .pill.danger { background: var(--danger-bg); color: var(--danger); border-color: rgba(185,28,28,0.24); }
+  .pill.teal { background: var(--teal-bg); color: var(--teal); border-color: rgba(15,118,110,0.24); }
+  .pill.cobalt { background: var(--cobalt-bg); color: var(--cobalt); border-color: rgba(43,89,162,0.24); }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    margin-top: 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  th, td {
+    text-align: left;
+    padding: 9px 11px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  th {
+    background: var(--surface-2);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-2);
+    font-weight: 600;
+  }
+  tr:last-child td { border-bottom: none; }
+  code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    background: var(--surface-2);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  .callout {
+    border-left: 3px solid var(--accent);
+    background: var(--accent-bg);
+    padding: 12px 16px;
+    border-radius: 0 var(--radius) var(--radius) 0;
+    margin: 16px 0;
+    font-size: 13.5px;
+    color: #3a1a0d;
+  }
+  .callout strong { color: var(--accent-ink); }
+  footer {
+    margin-top: 64px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-3);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div class="eyebrow">Public Architecture Mirror · kousun12/cinema-foundry</div>
+    <h1>Cinema Foundry v2</h1>
+    <p class="subtitle">Autonomous single-file procedural &amp; Three.js <code>r187</code> cinema studio. Separates blind divergence, narrative writing, WebGL building, a decoupled <code>edit.json</code> Editing Room, dual canon-anchored critique, and isolated promotion under pace-layer authority.</p>
+    <div class="links"><a href="https://github.com/kousun12/cinema-foundry">GitHub Repository</a> · <span>Runtime IDs omitted in public copy</span></div>
+  </header>
+
+  <nav class="toc">
+    <a href="#pipeline">01 Pipeline &amp; Editing Room</a>
+    <a href="#authority">02 Pace-Layer Authority</a>
+    <a href="#runtime">03 Runtime v4 Stack</a>
+    <a href="#catalog">04 Primitive Catalog &amp; Licenses</a>
+    <a href="#models">05 Models &amp; Media</a>
+    <a href="#behavior">06 Creative &amp; QA Behavior</a>
+    <a href="#inventory">07 Inventory</a>
+  </nav>
+
+  <div class="kpi-grid">
+    <div class="kpi"><div class="val">r187</div><div class="lbl">Vendored ESM Three.js</div></div>
+    <div class="kpi"><div class="val">7 / 4 / 2</div><div class="lbl">Agents · Functions · DAGs</div></div>
+    <div class="kpi"><div class="val">5 presets</div><div class="lbl">AgX Post Stacks</div></div>
+    <div class="kpi"><div class="val">30 / 12</div><div class="lbl">Catalog Verbs · Cards</div></div>
+    <div class="kpi"><div class="val">60s · 24fps</div><div class="lbl">Default (10–600s · 1080p)</div></div>
+    <div class="kpi"><div class="val">5 / 15 MB</div><div class="lbl">Soft / Hard HTML Cap</div></div>
+    <div class="kpi"><div class="val">+0.04 ms</div><div class="lbl">Measured MP3 Sync Drift</div></div>
+  </div>
+
+  <section id="pipeline">
+    <div class="sec-kicker">01 · End-to-End Stage Machine</div>
+    <h2>Stages 0–8 with Audio-First Decoupled Editing Room</h2>
+    <p class="lead">Music and verified voice-over lock <em>before</em> WebGL rendering. Builders output pure <code>localT</code> reels decoupled from timing, so the fresh-context Editor in Stage 6b can re-cut rhythm, interjection flashes (<code>3–8 f</code>), cold <code>hold: true</code> pauses, post presets, and mid-word VO slices via <code>src/edit.json</code> alone—without touching 3D geometry.</p>
+    <div class="diagram-card">
+      <svg viewBox="0 0 1040 330" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Cinema Foundry v2 Stages 0 through 8 diagram">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="#454545"/>
+          </marker>
+          <marker id="arr-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="#ff4f00"/>
+          </marker>
+        </defs>
+        <!-- Row 1: Pre-production (0..4) -->
+        <text x="16" y="22" font-size="10.5" fill="#737373" font-family="ui-monospace,monospace" letter-spacing="1">PRE-PRODUCTION &amp; LOCKED SOUND</text>
+        <g transform="translate(16,32)">
+          <rect width="142" height="92" rx="8" fill="#ffffff" stroke="#bdbdbd"/>
+          <rect width="142" height="22" rx="8" fill="#525252"/>
+          <rect y="14" width="142" height="8" fill="#525252"/>
+          <text x="10" y="15" font-size="10" fill="#fff" font-family="ui-monospace,monospace">STAGE 0 · INTAKE</text>
+          <text x="10" y="42" font-size="12" font-weight="650" fill="#161616">init_piece</text>
+          <text x="10" y="58" font-size="10.5" fill="#525252">Lead → Promotion</text>
+          <text x="10" y="72" font-size="10" fill="#737373">10–600s · pause_at: []</text>
+          <text x="10" y="85" font-size="9.5" fill="#b83700" font-family="ui-monospace,monospace">layer: core</text>
+        </g>
+        <line x1="158" y1="78" x2="184" y2="78" stroke="#454545" stroke-width="1.4" marker-end="url(#arr)"/>
+
+        <g transform="translate(186,32)">
+          <rect width="188" height="92" rx="8" fill="#ffffff" stroke="#bdbdbd"/>
+          <rect width="188" height="22" rx="8" fill="#2b59a2"/>
+          <rect y="14" width="188" height="8" fill="#2b59a2"/>
+          <text x="10" y="15" font-size="10" fill="#fff" font-family="ui-monospace,monospace">STAGE 1 · CONCEPTS</text>
+          <text x="10" y="42" font-size="12" font-weight="650" fill="#161616">4-Provider Blind Fan-Out</text>
+          <text x="10" y="57" font-size="10" fill="#525252">Fable · Astra · Neon · Opus (xhigh)</text>
+          <text x="10" y="71" font-size="10" fill="#737373">voyage-4 sim + dual rank A..D</text>
+          <text x="10" y="85" font-size="9.5" fill="#b83700" font-family="ui-monospace,monospace">layer: core · opt pause</text>
+        </g>
+        <line x1="374" y1="78" x2="400" y2="78" stroke="#454545" stroke-width="1.4" marker-end="url(#arr)"/>
+
+        <g transform="translate(402,32)">
+          <rect width="178" height="92" rx="8" fill="#ffffff" stroke="#bdbdbd"/>
+          <rect width="178" height="22" rx="8" fill="#4a44c8"/>
+          <rect y="14" width="178" height="8" fill="#4a44c8"/>
+          <text x="10" y="15" font-size="10" fill="#fff" font-family="ui-monospace,monospace">STAGE 2 · BIBLE</text>
+          <text x="10" y="42" font-size="12" font-weight="650" fill="#161616">Prose Bible + Contracts</text>
+          <text x="10" y="57" font-size="10" fill="#525252">Author (Fable 5.2 · high)</text>
+          <text x="10" y="71" font-size="10" fill="#737373">800–1.4k w + catalog reprojection</text>
+          <text x="10" y="85" font-size="9.5" fill="#b83700" font-family="ui-monospace,monospace">gate: Story Critic → bible</text>
+        </g>
+        <line x1="580" y1="78" x2="606" y2="78" stroke="#454545" stroke-width="1.4" marker-end="url(#arr)"/>
+
+        <g transform="translate(608,32)">
+          <rect width="176" height="92" rx="8" fill="#ffffff" stroke="#bdbdbd"/>
+          <rect width="176" height="22" rx="8" fill="#4a44c8"/>
+          <rect y="14" width="176" height="8" fill="#4a44c8"/>
+          <text x="10" y="15" font-size="10" fill="#fff" font-family="ui-monospace,monospace">STAGE 3 · SCRIPT</text>
+          <text x="10" y="42" font-size="12" font-weight="650" fill="#161616">Compact Shot Sheet</text>
+          <text x="10" y="57" font-size="10" fill="#525252">0-frame min floor · surgical patch</text>
+          <text x="10" y="71" font-size="10" fill="#737373">Reels decoupled as pure localT</text>
+          <text x="10" y="85" font-size="9.5" fill="#0f766e" font-family="ui-monospace,monospace">gate: Story Critic → structure</text>
+        </g>
+        <line x1="784" y1="78" x2="810" y2="78" stroke="#454545" stroke-width="1.4" marker-end="url(#arr)"/>
+
+        <g transform="translate(812,32)">
+          <rect width="212" height="92" rx="8" fill="#ffffff" stroke="#ff4f00" stroke-width="1.3"/>
+          <rect width="212" height="22" rx="8" fill="#0f766e"/>
+          <rect y="14" width="212" height="8" fill="#0f766e"/>
+          <text x="10" y="15" font-size="10" fill="#fff" font-family="ui-monospace,monospace">STAGE 4 · SOUND LOCK</text>
+          <text x="10" y="42" font-size="12" font-weight="650" fill="#161616">Music + VO + audio_grid</text>
+          <text x="10" y="57" font-size="10" fill="#525252">music-v2.5 · cf-vo (raw-take STT)</text>
+          <text x="10" y="71" font-size="10" fill="#737373">Beats, onsets, drops, RMS, words</text>
+          <text x="10" y="85" font-size="9.5" fill="#b83700" font-family="ui-monospace,monospace">owner-gated reopen · opt pause</text>
+        </g>
+
+        <!-- Connector down to Row 2 -->
+        <path d="M 918,124 L 918,148 L 106,148 L 106,170" fill="none" stroke="#454545" stroke-width="1.4" marker-end="url(#arr)"/>
+
+        <!-- Row 2: Production, Editing Room, Publish (5..8) -->
+        <text x="16" y="164" font-size="10.5" fill="#737373" font-family="ui-monospace,monospace" letter-spacing="1">BUILD, CRITIQUE, EDITING ROOM &amp; PUBLISH</text>
+        <g transform="translate(16,172)">
+          <rect width="194" height="96" rx="8" fill="#ffffff" stroke="#bdbdbd"/>
+          <rect width="194" height="22" rx="8" fill="#0f766e"/>
+          <rect y="14" width="194" height="8" fill="#0f766e"/>
+          <text x="10" y="15" font-size="10" fill="#fff" font-family="ui-monospace,monospace">STAGE 5 · BUILD (v4 VM)</text>
+          <text x="10" y="42" font-size="12" font-weight="650" fill="#161616">Keyframes + Three.js r187</text>
+          <text x="10" y="57" font-size="10" fill="#525252">nano-banana-3 kf01–03 + CC0 fetch</text>
+          <text x="10" y="71" font-size="10" fill="#737373">cf-build + detached cf-verify v3</text>
+          <text x="10" y="86" font-size="9.5" fill="#0f766e" font-family="ui-monospace,monospace">0 err · 0 net · deterministic</text>
+        </g>
+        <line x1="210" y1="220" x2="234" y2="220" stroke="#454545" stroke-width="1.4" marker-end="url(#arr)"/>
+
+        <g transform="translate(236,172)">
+          <rect width="186" height="96" rx="8" fill="#ffffff" stroke="#bdbdbd"/>
+          <rect width="186" height="22" rx="8" fill="#2b59a2"/>
+          <rect y="14" width="186" height="8" fill="#2b59a2"/>
+          <text x="10" y="15" font-size="10" fill="#fff" font-family="ui-monospace,monospace">STAGE 6a · LOOK GATE</text>
+          <text x="10" y="42" font-size="12" font-weight="650" fill="#161616">Dual Critic + Polish</text>
+          <text x="10" y="57" font-size="10" fill="#525252">Astra (Visual) + Neon (Story)</text>
+          <text x="10" y="71" font-size="10" fill="#737373">Bible + kf01–03 + 6-item checklist</text>
+          <text x="10" y="86" font-size="9.5" fill="#2b59a2" font-family="ui-monospace,monospace">max_gate_rounds = 3</text>
+        </g>
+        <line x1="422" y1="220" x2="446" y2="220" stroke="#ff4f00" stroke-width="1.7" marker-end="url(#arr-o)"/>
+
+        <g transform="translate(448,172)">
+          <rect width="206" height="96" rx="8" fill="#fff8f5" stroke="#ff4f00" stroke-width="1.6"/>
+          <rect width="206" height="22" rx="8" fill="#ff4f00"/>
+          <rect y="14" width="206" height="8" fill="#ff4f00"/>
+          <text x="10" y="15" font-size="10" fill="#fff" font-family="ui-monospace,monospace">STAGE 6b · EDITING ROOM</text>
+          <text x="10" y="42" font-size="12" font-weight="650" fill="#161616">edit.json-Only Re-Cut</text>
+          <text x="10" y="57" font-size="10" fill="#525252">Fresh Editor (Fable 5.2 · high)</text>
+          <text x="10" y="71" font-size="10" fill="#737373">3–8f flashes · holds · mid-word VO</text>
+          <text x="10" y="86" font-size="9.5" fill="#b83700" font-family="ui-monospace,monospace">reel SHA frozen · dual Critics</text>
+        </g>
+        <line x1="654" y1="220" x2="678" y2="220" stroke="#454545" stroke-width="1.4" marker-end="url(#arr)"/>
+
+        <g transform="translate(680,172)">
+          <rect width="170" height="96" rx="8" fill="#ffffff" stroke="#bdbdbd"/>
+          <rect width="170" height="22" rx="8" fill="#15803d"/>
+          <rect y="14" width="170" height="8" fill="#15803d"/>
+          <text x="10" y="15" font-size="10" fill="#fff" font-family="ui-monospace,monospace">STAGE 7 · PUBLISH</text>
+          <text x="10" y="42" font-size="12" font-weight="650" fill="#161616">MP4 + Site Merge</text>
+          <text x="10" y="57" font-size="10" fill="#525252">1080p @ 24fps H.264/AAC</text>
+          <text x="10" y="71" font-size="10" fill="#737373">expected_revision films.json</text>
+          <text x="10" y="86" font-size="9.5" fill="#15803d" font-family="ui-monospace,monospace">sole writer: promotion</text>
+        </g>
+        <line x1="850" y1="220" x2="874" y2="220" stroke="#454545" stroke-width="1.4" marker-end="url(#arr)"/>
+
+        <g transform="translate(876,172)">
+          <rect width="148" height="96" rx="8" fill="#ffffff" stroke="#bdbdbd"/>
+          <rect width="148" height="22" rx="8" fill="#525252"/>
+          <rect y="14" width="148" height="8" fill="#525252"/>
+          <text x="10" y="15" font-size="10" fill="#fff" font-family="ui-monospace,monospace">STAGE 8 · LEARN</text>
+          <text x="10" y="42" font-size="12" font-weight="650" fill="#161616">Holdout-Gated Eval</text>
+          <text x="10" y="57" font-size="10" fill="#525252">Consolidator + ledger</text>
+          <text x="10" y="71" font-size="10" fill="#737373">cf-evaluator (3 briefs)</text>
+          <text x="10" y="86" font-size="9.5" fill="#525252" font-family="ui-monospace,monospace">eval_runs blind A/B</text>
+        </g>
+
+        <!-- Bounce / pause strip -->
+        <rect x="16" y="286" width="1008" height="30" rx="6" fill="#f3f3f2" stroke="rgba(0,0,0,0.10)"/>
+        <text x="28" y="305" font-size="11" fill="#3a3a3a" font-family="ui-monospace,monospace">LOOPS: Mechanical bounce (syntax/lint) → same round (consumed_creative_round=false)  |  Creative revise → round + 1 (hard cap 3 everywhere)  |  pause_at hit → zero-compute wait on gate_decision@v1</text>
+      </svg>
+      <p class="caption">Figure 1. Two-row execution DAG. <code>canon/</code> versions are append-only (enforced by an immutable Postgres trigger); reopening <code>core</code>, <code>bible</code>, or <code>score</code> requires owner approval and writes rows to <code>canon_invalidations</code>.</p>
+    </div>
+  </section>
+
+  <section id="authority">
+    <div class="sec-kicker">02 · Pace-Layer Security Model</div>
+    <h2>Authority &amp; Trust Boundaries</h2>
+    <p class="lead">Legacy v1 gave the single Director agent <code>full_access</code> on the Cinema Foundry folder tree, <code>Site/</code>, and <code>models_use</code>. v2 revokes all nine broad grants and isolates every irreversible side effect inside dedicated protected Functions reachable only via flat-DAG Workflows.</p>
+    <div class="diagram-card">
+      <svg viewBox="0 0 1040 278" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pace layer trust boundary diagram">
+        <!-- Layer 1: Owner -->
+        <rect x="16" y="14" width="1008" height="50" rx="8" fill="#161616"/>
+        <text x="32" y="36" font-size="11" fill="#ff7a40" font-family="ui-monospace,monospace" letter-spacing="0.8">OWNER PACE LAYER (HUMAN)</text>
+        <text x="32" y="52" font-size="12" fill="#f5f5f5">Edits Governance/CHARTER.md · Seeds Holdouts/ · Approves core / bible / score reopens &amp; optional pause_at events</text>
+
+        <!-- Layer 2: Workflows -->
+        <rect x="16" y="80" width="1008" height="48" rx="8" fill="#fff2eb" stroke="#ff4f00"/>
+        <text x="32" y="101" font-size="10.5" fill="#b83700" font-family="ui-monospace,monospace">PROTECTED FLAT-DAG WORKFLOWS</text>
+        <text x="32" y="117" font-size="12" fill="#161616">stage review (calls promotion.promote &amp; publish_site; suspends on gate_decision@v1)   ·   reopen (routes owner-gated vs Lead-approved structure reopens, max 2)</text>
+
+        <!-- Layer 3: 4 Protected Functions -->
+        <g transform="translate(16,144)">
+          <rect width="240" height="62" rx="8" fill="#eaf7ee" stroke="#15803d"/>
+          <text x="12" y="19" font-size="10" fill="#15803d" font-family="ui-monospace,monospace">FN · PROMOTION (PROTECTED)</text>
+          <text x="12" y="36" font-size="11.5" font-weight="650">Sole writer: canon/ &amp; Site/</text>
+          <text x="12" y="51" font-size="10" fill="#525252">DB · films.json merge · studio guard</text>
+        </g>
+        <g transform="translate(272,144)">
+          <rect width="240" height="62" rx="8" fill="#eef4fc" stroke="#2b59a2"/>
+          <text x="12" y="19" font-size="10" fill="#2b59a2" font-family="ui-monospace,monospace">FN · STAGE OPS (PROTECTED)</text>
+          <text x="12" y="36" font-size="11.5" font-weight="650">Fan-out · Media · CC0 · drafts/</text>
+          <text x="12" y="51" font-size="10" fill="#525252">No Site/ · No Holdouts/ · No DB</text>
+        </g>
+        <g transform="translate(528,144)">
+          <rect width="240" height="62" rx="8" fill="#ecf9f7" stroke="#0f766e"/>
+          <text x="12" y="19" font-size="10" fill="#0f766e" font-family="ui-monospace,monospace">FN · VOICE-OVER (PROTECTED)</text>
+          <text x="12" y="36" font-size="11.5" font-weight="650">Sole generate_speech caller</text>
+          <text x="12" y="51" font-size="10" fill="#525252">eleven-v4-turbo + raw AssemblyAI STT</text>
+        </g>
+        <g transform="translate(784,144)">
+          <rect width="240" height="62" rx="8" fill="#f0effc" stroke="#4a44c8"/>
+          <text x="12" y="19" font-size="10" fill="#4a44c8" font-family="ui-monospace,monospace">FN · EVALUATOR (PROTECTED)</text>
+          <text x="12" y="36" font-size="11.5" font-weight="650">Sole non-owner Holdouts/ read</text>
+          <text x="12" y="51" font-size="10" fill="#525252">Never returns raw brief text</text>
+        </g>
+
+        <!-- Layer 4: 7 Agents -->
+        <rect x="16" y="220" width="1008" height="46" rx="8" fill="#ffffff" stroke="#bdbdbd"/>
+        <text x="32" y="239" font-size="10.5" fill="#525252" font-family="ui-monospace,monospace">7 LEAST-PRIVILEGE AGENTS:  Lead · Author · Builder · Editor · Visual Critic (RO) · Story Critic (RO) · Consolidator</text>
+        <text x="32" y="255" font-size="11" fill="#b91c1c">Denied to ALL 7 agents: workspace knowledge_create · models_use · direct promotion invoke · Site/ write · Holdouts/ read · Governance/ write</text>
+      </svg>
+    </div>
+    <p class="caption">Figure 2. Cross-studio isolation: Render Studio's deployed Promotion Function is never reused here and holds zero grants on Cinema Foundry's <code>Site/</code>; Cinema Foundry's Promotion Function enforces <code>studio = 'cinema-foundry'</code> on every query and mutation.</p>
+  </section>
+
+  <section id="runtime">
+    <div class="sec-kicker">03 · Runtime v4 &amp; Verification Toolkit</div>
+    <h2>Three.js <code>r187</code> Stack, Post-Processing &amp; Sync Contract</h2>
+    <div class="cols-3">
+      <div class="card">
+        <h3>Rendering Core <span class="pill teal">ESM</span></h3>
+        <ul>
+          <li>Vendored <code>three@0.187.0</code> + <code>meshoptimizer@0.25.0</code> bundled via <code>esbuild</code> (tree-shaken; <code>0.0 KiB</code> with <code>--no-three</code>).</li>
+          <li><code>cf-studios.mjs</code>: 6 procedural PMREM HDR lighting rigs.</li>
+          <li><code>cf-materials.mjs</code>: 22 calibrated <code>MeshPhysicalMaterial</code> presets.</li>
+          <li><code>cf-spite-bridge.mjs</code>: optional MIT PCSS + GTAO/SSIL + DoF + AgX pipeline with deterministic seek reset (<code>maxMeanDiff &lt; 0.008</code>).</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>5 Cut-Snapped Post Presets <span class="pill warn">AgX</span></h3>
+        <ul>
+          <li><code>filmic-optical</code> — wide tonal roll-off, subtle bloom (threshold <code>1.08</code>), hash grain, vignette.</li>
+          <li><code>depth-optic</code> — tighter specular lift (<code>1.04</code>), atmospheric depth haze, edge falloff.</li>
+          <li><code>ink-plate</code> — high-contrast Sobel linework over archival paper stock.</li>
+          <li><code>print-riso</code> — quantized offset-ink duotone/tritone halftone wash.</li>
+          <li><code>stark-flash</code> — inverted razor-sharp frame treatment for <code>3–8 f</code> interjections.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Audio, Fonts &amp; QA Tools <span class="pill ok">Offline</span></h3>
+        <ul>
+          <li>Embedded hybrid MP3 + procedural WebAudio foley via <code>OfflineAudioContext</code> (<code>defaultPad = 0</code>; Chromium strips LAME/Xing delay with <code>+0.04 ms</code> drift).</li>
+          <li><code>cf-audio-grid</code> writes beats, downbeats, onsets, drops, RMS envelope, and merged VO words into <code>audio_grid.json</code> → <code>06_bus.js</code>.</li>
+          <li>4 preloaded Latin WOFF2 fonts (276 KB): <em>Instrument Serif</em>, <em>EB Garamond</em>, <em>IBM Plex Mono</em>, <em>Syne</em>.</li>
+          <li><code>cf-verify</code> produces <code>contact-sheet.png</code>, <code>cut-pairs.png</code>, <code>thumb-320.png</code>, <code>motion-strip.png</code>, and <code>timeline-strip.png</code>.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="callout">
+      <strong>Dynamic On-Demand Assets:</strong> Agents are never trapped in a static starter texture folder. <code>cf-cc0-fetch</code> (backed by allowlisted Poly Haven &amp; ambientCG CC0-1.0 APIs) and <code>cf-stage-ops.generate_image</code> pull scenario-specific textures, HDRIs, GLBs, and image plates on demand—every one motivation- and SHA-256-locked inside canon within the <code>5 MB</code> soft / <code>15 MB</code> hard single-file HTML budget.
+    </div>
+  </section>
+
+  <section id="catalog">
+    <div class="sec-kicker">04 · Technique &amp; Primitive Catalog</div>
+    <h2>Two-Tier License Gate &amp; Reprojection Rule</h2>
+    <p class="lead">Curated creative-coding references are indexed by <strong>30 visual/structural verbs</strong> with <strong>12 deep multi-approach cards</strong> (<code>fold</code>, <code>shatter</code>, <code>melt</code>, <code>caustic</code>, <code>anamorph</code>, <code>portal</code>, <code>echo</code>, <code>veil</code>, <code>fumes-spore</code>, <code>dissolve</code>, <code>tesseract</code>, <code>pre-solved-choreography</code>). A primitive may only enter a film when the Bible includes a <strong>Reprojection Contract</strong> specifying: (1) controlling-idea role, (2) structural target it reprojects onto, (3) world-palette/material adaptation, and (4) audio-grid driver.</p>
+    <table>
+      <thead><tr><th>Repository</th><th>Pinned Commit</th><th>License</th><th>Tier</th><th>Runtime Mirror Policy</th></tr></thead>
+      <tbody>
+        <tr><td><code>spite/codevember-2026</code></td><td><code>561420fe6f30</code></td><td>MIT</td><td><span class="pill ok">code-reusable</span></td><td>452 stripped code-only files (10.7 MiB); binary/media/non-MIT assets removed; <code>THIRD_PARTY_NOTICES.md</code> retained.</td></tr>
+        <tr><td><code>mrdoob/codevember-2026</code></td><td><code>570ce5be4e36</code></td><td>MIT</td><td><span class="pill ok">code-reusable</span></td><td>758 stripped code-only files (5.1 MiB); WebGPU/TSL sketches adapted cleanly into WebGL2 GLSL.</td></tr>
+        <tr><td><code>ttillberg/codevember-2026</code></td><td><code>6424ea3fd349</code></td><td>MIT</td><td><span class="pill ok">code-reusable</span></td><td>515 stripped code-only files (10.5 MiB); procedural geometry &amp; shader helpers only (Ammo WASM excluded by default).</td></tr>
+        <tr><td><code>akella/codevember-2026</code></td><td><code>76b88f023cea</code></td><td>PolyForm Noncommercial 1.0.0</td><td><span class="pill danger">concept-only</span></td><td><strong>Zero files copied.</strong> Original re-implementation from first principles only; <code>akella*.glb</code> strictly banned.</td></tr>
+        <tr><td><code>csimpkins22/mechanical-pianist</code></td><td><code>8e397f77b73f</code></td><td>Unlicensed</td><td><span class="pill danger">concept-only</span></td><td><strong>Zero files copied.</strong> Structural inspiration only (<code>pre-solved-choreography</code> card written from scratch).</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="models">
+    <div class="sec-kicker">05 · Model Roster &amp; Media Catalog</div>
+    <h2>Specialized Models per Cognitive &amp; Media Role</h2>
+    <div class="cols-2">
+      <div>
+        <table>
+          <thead><tr><th>Agent / Role</th><th>Model</th><th>Effort</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Lead</strong> (orchestrator)</td><td><code>google/gemini-4-neon</code></td><td><code>xhigh</code></td></tr>
+            <tr><td><strong>Author</strong> (Bible &amp; script)</td><td><code>anthropic/claude-fable-5-2</code></td><td><code>high</code></td></tr>
+            <tr><td><strong>Builder</strong> (Three.js r187)</td><td><code>google/gemini-4-neon</code></td><td><code>xhigh</code></td></tr>
+            <tr><td><strong>Editor</strong> (Stage 6b <code>edit.json</code>)</td><td><code>anthropic/claude-fable-5-2</code></td><td><code>high</code></td></tr>
+            <tr><td><strong>Visual Critic</strong> (read-only)</td><td><code>openai/gpt-6.2-astra</code></td><td><code>xhigh</code></td></tr>
+            <tr><td><strong>Story Critic</strong> (read-only)</td><td><code>google/gemini-4-neon</code></td><td><code>xhigh</code></td></tr>
+            <tr><td><strong>Consolidator</strong> (retrospective)</td><td><code>google/gemini-4-neon</code></td><td><code>high</code></td></tr>
+            <tr><td><strong>Stage 1 Fan-Out</strong> (4 blind)</td><td>Fable 5.2 · Astra 6.2 · Neon 4 · Opus 5.5</td><td><code>xhigh</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <table>
+          <thead><tr><th>Media Capability</th><th>Active Model</th><th>Contract</th></tr></thead>
+          <tbody>
+            <tr><td>Chained hero keyframes</td><td><code>google/gemini-nano-banana-3</code></td><td>Up to 4 <code>source_images</code> refs</td></tr>
+            <tr><td>Fast montage / texture plates</td><td><code>openai/gpt-image-2.5-flare</code></td><td>Low cost (~$0.035), <code>3:2/1:1/2:3</code></td></tr>
+            <tr><td>High-detail prompt plates</td><td><code>openai/gpt-image-2.5-sunburst</code></td><td>Prompt-only plates</td></tr>
+            <tr><td>Square stylized plates</td><td><code>bytedance/seedream-5.0-pro</code></td><td>2048×2048 JPEG; omit <code>aspect_ratio</code></td></tr>
+            <tr><td>Retired (blocked by lint)</td><td><code>gemini-3.1-flash-image*</code></td><td><span class="pill danger">rejected</span></td></tr>
+            <tr><td>Score / music bed</td><td><code>elevenlabs/music-v2.5</code></td><td>3–300 s, saved to <code>drafts/</code></td></tr>
+            <tr><td>Voice-over + raw STT</td><td><code>elevenlabs/eleven-v4-turbo</code> + <code>assemblyai/universal</code></td><td>Solely via <code>cf-vo</code>; word timestamps on raw take</td></tr>
+            <tr><td>Novelty / similarity</td><td><code>voyage/voyage-4</code></td><td>Cosine check vs. prior catalog</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="behavior">
+    <div class="sec-kicker">06 · Behavioral Standards &amp; Taste</div>
+    <h2>How the Studio Makes Creative &amp; QA Decisions</h2>
+    <div class="cols-2">
+      <div class="card">
+        <h3>Anti-Formulaic Direction</h3>
+        <ul>
+          <li>Zero bias toward neat postcard fables or cute dioramas isolated on pedestals; oblique, unresolved, satirical, brutalist, and high-friction works are first-class.</li>
+          <li>Judged on <strong>craft density per screen-second</strong> with freeform <code>temperament</code> strings and zero minimum shot duration (<code>3–8 f</code> flashes coexist with deliberate <code>&gt;= 1 s</code> <code>hold: true</code> freezes).</li>
+          <li>Bibles stay compact (<code>~800–1,400</code> words of vivid prose, not sprawling filler tables) so downstream Builder/Critic attention stays sharp.</li>
+          <li>Human presence leans into architecture, silhouettes, traces, shadow, reflections, stylized plates, editorial typography, and distinct voices—not photoreal lip-synced faces.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Anchored Critique &amp; Honest Proxies</h3>
+        <ul>
+          <li>Every score sits on a strictly validated <strong><code>0–10</code></strong> scale calibrated to the piece's own declared intent.</li>
+          <li>Stage 6a <strong>and</strong> Stage 6b require attaching both the locked Bible and Stage 5 target keyframes (<code>kf01–kf03</code>) via Knowledge file handles (never inline base64 blobs on persistent agents).</li>
+          <li>Visual Critic must complete the 6-item HTML/WebGL defect checklist: z-fighting/normals, aliasing/shimmer, <code>320×180</code> thumbnail legibility, floating/interpenetration, placeholder primitives, and cut/gamma/seek continuity.</li>
+          <li>Both Critics emit an explicit proxy caveat: static contact strips, audio stats, raw-take STT, and <code>timeline-strip.png</code> cannot substitute for real-time 60 fps playback feel or human listening.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+    <section id="inventory">
+      <div class="sec-kicker">07 · Deployment Topology</div>
+      <h2>Workspace-Scoped Bindings (Sanitized)</h2>
+      <p class="lead">Live workspace, database, function, workflow, and file identifiers are injected at deploy time via untracked <code>config.json</code> files inside each protected Function deployment and are intentionally excluded from this public repository mirror. See <code>/workspace/Cinema Foundry/Operations/RESOURCES.md</code> inside the workspace for bound IDs.</p>
+      <table>
+        <thead><tr><th>Component</th><th>Kind</th><th>Source Path</th><th>Isolation</th></tr></thead>
+        <tbody>
+          <tr><td><code>promotion</code></td><td>Protected Function</td><td><code>functions/promotion/</code></td><td>Sole writer of <code>canon/</code>, <code>canon_versions</code>, <code>Site/</code></td></tr>
+          <tr><td><code>stage_ops</code></td><td>Protected Function</td><td><code>functions/stage_ops/</code></td><td>Blind fan-out, dual rank, media, CC0, <code>drafts/</code> text writes</td></tr>
+          <tr><td><code>vo</code></td><td>Protected Function</td><td><code>functions/vo/</code></td><td>Sole <code>elevenlabs/eleven-v4-turbo</code> caller + raw-take STT</td></tr>
+          <tr><td><code>evaluator</code></td><td>Protected Function</td><td><code>functions/evaluator/</code></td><td>Sole non-owner reader of sealed <code>Holdouts/</code></td></tr>
+          <tr><td><code>runtime v4</code></td><td>VM Machine Image</td><td><code>runtime/</code></td><td>Zero baked credentials; stripped code-only MIT refs</td></tr>
+        </tbody>
+      </table>
+    </section>
+  <footer>
+    <span>Cinema Foundry v2 · Architecture &amp; Behavioral Specification</span>
+    <span>Slice 1 baseline · 2026-12-11</span>
+  </footer>
+</div>
+</body>
+</html>
