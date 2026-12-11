@@ -81,8 +81,15 @@ def handler(input: dict[str, Any], context: Any) -> dict[str, Any]:
     op = input.get("operation", "inventory")
     p = json.loads(input["payload_json"]) if isinstance(input.get("payload_json"), str) else (input.get("payload") or {})
     try:
-        listed = zo.call("zo.kb.list", {"folder_id": cfg["holdouts_folder_id"]})
-        files = sorted([e["file"] for e in listed.get("entries", []) if e.get("kind") == "file" and e["file"]["name"].endswith((".md", ".json"))], key=lambda x: x["name"])
+        configured_ids = cfg.get("holdout_file_ids")
+        if isinstance(configured_ids, list) and configured_ids:
+            files = []
+            for fid in configured_ids:
+                meta = zo.call("zo.file.get_metadata", {"file_id": fid})
+                files.append({"id": meta.get("id", fid), "name": meta.get("name", fid)})
+        else:
+            listed = zo.call("zo.kb.list", {"folder_id": cfg["holdouts_folder_id"]})
+            files = sorted([e["file"] for e in listed.get("entries", []) if e.get("kind") == "file" and e["file"]["name"].endswith((".md", ".json"))], key=lambda x: x["name"])
         if op == "inventory":
             return {"ok": True, "operation": op, "result_json": json.dumps({"studio": STUDIO, "holdout_count": len(files), "sealed": True})}
         if op != "run_paired_eval":

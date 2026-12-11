@@ -99,7 +99,7 @@ class RuntimeZo:
 
 
 def _wait(zo: RuntimeZo, resp: dict[str, Any], max_wait: int = 300) -> dict[str, Any]:
-    if resp.get("status") == "succeeded" or "audio" in resp or "text" in resp:
+    if "run_id" not in resp or resp.get("status") == "succeeded" or "audio" in resp or "text" in resp:
         return resp
     run_id = resp["run_id"]
     deadline = time.time() + max_wait

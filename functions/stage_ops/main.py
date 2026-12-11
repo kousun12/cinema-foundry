@@ -129,7 +129,7 @@ class RuntimeZo:
 
 
 def _wait_run(zo: RuntimeZo, resp: dict[str, Any], max_wait: int = 540) -> dict[str, Any]:
-    if resp.get("status") == "succeeded" or "output_text" in resp or "content" in resp or "images" in resp or "audio" in resp:
+    if "run_id" not in resp or resp.get("status") == "succeeded" or "output_text" in resp or "content" in resp or "images" in resp or "audio" in resp or "embeddings" in resp:
         return resp
     run_id = resp["run_id"]
     deadline = time.time() + max_wait
@@ -228,7 +228,7 @@ def _op_list_media_models(zo: RuntimeZo) -> dict[str, Any]:
         "music_model": "elevenlabs/music-v2.5",
         "speech_model": "elevenlabs/eleven-v4-turbo",
         "stt_model": "assemblyai/universal",
-        "embedding_model": "voyage/voyage-4",
+        "embedding_model": "cohere/embed-v5.0-pro",
     }
 
 
@@ -319,7 +319,7 @@ def _op_check_similarity(zo: RuntimeZo, payload: dict[str, Any]) -> dict[str, An
     if not priors:
         return {"max_similarity": 0.0, "matches": []}
     texts = [cand] + [p["text"] if isinstance(p, dict) else str(p) for p in priors]
-    resp = _wait_run(zo, zo.call("zo.model.embed", {"workspace_id": zo.ws_id, "model": "voyage/voyage-4", "values": texts}))
+    resp = _wait_run(zo, zo.call("zo.model.embed", {"workspace_id": zo.ws_id, "model": "cohere/embed-v5.0-pro", "values": texts}))
     vecs = [e["embedding"] if isinstance(e, dict) and "embedding" in e else (e["values"] if isinstance(e, dict) and "values" in e else e) for e in (resp.get("embeddings") or resp.get("vectors") or resp.get("data") or [])]
 
     def cos(a, b):
@@ -334,7 +334,7 @@ def _op_check_similarity(zo: RuntimeZo, payload: dict[str, Any]) -> dict[str, An
             break
         matches.append({"id": p.get("id", f"prior_{i}") if isinstance(p, dict) else f"prior_{i}", "similarity": cos(vecs[0], vecs[i + 1])})
     matches.sort(key=lambda m: -m["similarity"])
-    return {"model": "voyage/voyage-4", "max_similarity": matches[0]["similarity"] if matches else 0.0, "matches": matches}
+    return {"model": "cohere/embed-v5.0-pro", "max_similarity": matches[0]["similarity"] if matches else 0.0, "matches": matches}
 
 
 def _op_generate_image(zo: RuntimeZo, payload: dict[str, Any]) -> dict[str, Any]:
