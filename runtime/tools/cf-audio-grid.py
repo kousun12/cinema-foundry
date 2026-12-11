@@ -240,7 +240,7 @@ def render_timeline_strip(y, sr, grid, edit, out_path, width=1680, height=340):
     for idx, c in enumerate(cuts):
         x0, x1 = x_of(float(c["start"])), x_of(float(c["end"]))
         col = preset_colors.get(c.get("postPreset", ""), (60, 74, 88))
-        if c.get("hold"):
+        if c.get("hold") and c.get("postPreset") != "stark-flash":
             col = (118, 92, 40)
         d.rectangle([x0, 30, max(x0 + 1, x1 - 1), 82], fill=col, outline=(12, 14, 18))
         span = float(c["end"]) - float(c["start"])

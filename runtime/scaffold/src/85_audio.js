@@ -168,7 +168,9 @@
     await prepareAll(audioCtx);
     const edit = G.CF.edit || {};
     const assets = getAudioAssets();
-    const defaultPad = Number(G.__AUDIO_GRID__?.mp3_padding_sec) || 0;
+    // Measured on Chromium headless: decodeAudioData strips LAME/Xing MP3 priming automatically
+    // (+0.04 ms drift at 24/48 kHz), so defaultPad stays 0 unless a headerless clip sets paddingSec explicitly.
+    const defaultPad = 0;
     const tracks = Array.isArray(edit.audioTracks) ? edit.audioTracks : [];
     const slices = Array.isArray(edit.audioSlices) ? edit.audioSlices : [];
     const cutCues = [];

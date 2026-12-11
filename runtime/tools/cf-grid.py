@@ -61,8 +61,10 @@ def build_contact_sheet(frames_dir, frames, out_path, cols, tile_w=384):
             draw.rectangle([tile_w - pw - 4, 4, tile_w - 4, 21], fill=(8, 10, 15))
             draw.text((tile_w - pw, 6), preset, fill=(235, 192, 128), font=font)
         if d_f is not None and d_f <= 10:
-            draw.rectangle([4, 4, 62, 21], fill=(176, 38, 30))
-            draw.text((8, 6), f"FLASH {d_f}f", fill=(255, 255, 255), font=font)
+            ftxt = f"FLASH {d_f}f"
+            fw = len(ftxt) * 7 + 12
+            draw.rectangle([4, 4, 4 + fw, 21], fill=(176, 38, 30))
+            draw.text((10, 6), ftxt, fill=(255, 255, 255), font=font)
         sheet.paste(tile, (pad + c * (tile_w + pad), pad + r * (tile_h + bar_h + pad)))
     sheet.save(out_path, optimize=True)
 
