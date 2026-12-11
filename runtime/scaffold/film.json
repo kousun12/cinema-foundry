@@ -1,0 +1,21 @@
+{
+  "title": "Untitled Cinema Foundry Film",
+  "subtitle": "",
+  "slug": "untitled",
+  "version": "cinema-foundry@2",
+  "duration_seconds": 60,
+  "fps": 24,
+  "aspect": "16:9",
+  "mode": "hybrid",
+  "temperament": "auto",
+  "audio_mode": "hybrid",
+  "include_three": true,
+  "three_pipeline": "post-stack",
+  "fonts": ["Instrument Serif", "IBM Plex Mono"],
+  "max_html_mb": {
+    "soft": 5.0,
+    "hard": 15.0
+  },
+  "catalog_primitives": [],
+  "external_assets": []
+}

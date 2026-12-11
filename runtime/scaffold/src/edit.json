@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "revision": 1,
+  "title": "Runtime v4 Calibration Study",
+  "duration": 10.0,
+  "fps": 24,
+  "cuts": [
+    { "id": "C01", "name": "Filmic Wide", "source": "main", "start": 0.0, "end": 2.25, "localStart": 0.0, "rate": 1.0, "hold": false, "camera": "wide", "postPreset": "filmic-optical", "params": { "spin": 1.0 } },
+    { "id": "C02", "name": "Depth Close", "source": "main", "start": 2.25, "end": 4.25, "localStart": 2.4, "rate": 0.9, "hold": false, "camera": "close", "postPreset": "depth-optic", "postOverrides": { "focusDist": 2.85, "focusRange": 1.8 }, "params": { "spin": 1.2 } },
+    { "id": "C03", "name": "Stark Flash", "source": "main", "start": 4.25, "end": 4.5, "localStart": 4.2, "rate": 0.0, "hold": true, "camera": "close", "postPreset": "stark-flash", "postOverrides": { "invert": 1.0, "threshold": 0.28 }, "overlay": { "text": "INTERJECTION", "color": "#ff3b2f" } },
+    { "id": "C04", "name": "Ink Plate Low", "source": "main", "start": 4.5, "end": 6.75, "localStart": 4.6, "rate": 1.0, "hold": false, "camera": "low", "postPreset": "ink-plate", "params": { "spin": 0.85 } },
+    { "id": "C05", "name": "Riso Plate Wide", "source": "main", "start": 6.75, "end": 8.75, "localStart": 7.0, "rate": 1.1, "hold": false, "camera": "wide", "postPreset": "print-riso", "params": { "spin": 1.0 } },
+    { "id": "C06", "name": "Cold Hold", "source": "main", "start": 8.75, "end": 10.0, "localStart": 9.2, "rate": 0.0, "hold": true, "camera": "low", "postPreset": "filmic-optical", "transition": { "type": "cut", "outDuration": 0.4 }, "params": { "spin": 0.0 } }
+  ],
+  "audioTracks": [],
+  "audioSlices": []
+}

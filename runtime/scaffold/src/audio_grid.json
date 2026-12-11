@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "bpm": 96.0,
+  "beats_per_bar": 4,
+  "duration_sec": 10.0,
+  "mp3_padding_sec": 0.0,
+  "beats": [],
+  "downbeats": [],
+  "onsets": [],
+  "rms_drops": [],
+  "rms_envelope": { "hop_sec": 0.05, "values": [] },
+  "words": []
+}
