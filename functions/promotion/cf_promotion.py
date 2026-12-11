@@ -60,17 +60,23 @@ IMAGE_MODEL_CAPABILITIES: dict[str, dict[str, Any]] = {
         "aspects": {"21:9", "16:9", "8:1", "4:1", "4:3", "3:2", "1:1", "9:16", "3:4", "2:3", "1:4", "1:8", "5:4", "4:5"},
         "price_note": "$0.74 text / $0.98 +ref",
     },
-    "openai/gpt-image-2.5-flare": {
+    "openai/gpt-image-2.6-flare": {
         "supports_refs": False,
         "max_refs": 0,
         "aspects": {"3:2", "1:1", "2:3"},
-        "price_note": "$0.035 low",
+        "price_note": "low-cost flare",
     },
-    "openai/gpt-image-2.5-sunburst": {
+    "openai/gpt-image-2.6-sunburst": {
         "supports_refs": False,
         "max_refs": 0,
         "aspects": {"3:2", "1:1", "2:3"},
-        "price_note": "$0.04+",
+        "price_note": "high-detail sunburst",
+    },
+    "bfl/flux-3.1-image": {
+        "supports_refs": False,
+        "max_refs": 0,
+        "aspects": {"21:9", "16:9", "3:2", "4:3", "1:1", "3:4", "2:3", "9:16"},
+        "price_note": "flux 3.1 prompt-only",
     },
     "bytedance/seedream-5.0-pro": {
         "supports_refs": False,
@@ -89,6 +95,8 @@ IMAGE_MODEL_CAPABILITIES: dict[str, dict[str, Any]] = {
 RETIRED_IMAGE_MODELS = {
     "google/gemini-3.1-flash-image": "google/gemini-nano-banana-3",
     "google/gemini-3.1-flash-lite-image": "google/gemini-nano-banana-3",
+    "openai/gpt-image-2.5-flare": "openai/gpt-image-2.6-flare",
+    "openai/gpt-image-2.5-sunburst": "openai/gpt-image-2.6-sunburst",
 }
 
 SSML_TAG_RE = re.compile(r"<\s*/?\s*[a-zA-Z][^>]*>")
@@ -406,6 +414,7 @@ class CinemaPromotionEngine:
         productions_folder_id: str,
         site_folder_id: str,
         site_films_folder_id: str,
+        films_json_file_id: str | None = None,
     ):
         self.zo = zo_client
         self.db_id = database_id
@@ -414,6 +423,7 @@ class CinemaPromotionEngine:
         self.productions_folder_id = productions_folder_id
         self.site_folder_id = site_folder_id
         self.site_films_folder_id = site_films_folder_id
+        self.films_json_file_id = films_json_file_id
 
     def sql(self, query: str, params: list[Any] | None = None, *, read: bool = False) -> list[list[Any]]:
         params = params or []
@@ -458,17 +468,24 @@ class CinemaPromotionEngine:
         if not _is_int(round_num) or round_num < 1 or round_num > env["max_gate_rounds"]:
             raise ValueError(f"round {round_num} outside envelope [1, {env['max_gate_rounds']}]; escalate or reopen instead")
 
+    def _safe_kb_list(self, folder_id: str) -> list[dict[str, Any]]:
+        try:
+            return self.zo.call("zo.kb.list", {"folder_id": folder_id}).get("entries", [])
+        except Exception as exc:
+            if "resource_not_found" in str(exc).lower() or "permission_denied" in str(exc).lower():
+                return []
+            raise
+
     def _ensure_subfolder(self, parent_id: str, name: str) -> str:
-        listed = self.zo.call("zo.kb.list", {"folder_id": parent_id})
-        for e in listed.get("entries", []):
+        for e in self._safe_kb_list(parent_id):
             if e.get("kind") == "folder" and e["folder"]["name"] == name:
                 return e["folder"]["id"]
-        created = self.zo.call("zo.folder.create", {"parent_folder_id": parent_id, "name": name})
+        key = hashlib.sha256(f"cf-v2-sub:{parent_id}:{name}".encode()).hexdigest()[:32]
+        created = self.zo.call("zo.folder.create", {"parent_folder_id": parent_id, "name": name, "idempotency_key": f"cfsub-{key}"})
         return created["id"]
 
     def _write_text_file(self, folder_id: str, name: str, text: str) -> dict[str, str]:
-        listed = self.zo.call("zo.kb.list", {"folder_id": folder_id})
-        for e in listed.get("entries", []):
+        for e in self._safe_kb_list(folder_id):
             if e.get("kind") == "file" and e["file"]["name"] == name:
                 upd = self.zo.call("zo.file.update", {
                     "file_id": e["file"]["id"],
@@ -476,10 +493,18 @@ class CinemaPromotionEngine:
                     "content": text,
                 })
                 return {"file_id": upd["id"], "version_id": upd.get("current_version_id") or "", "path": e.get("path", name)}
-        created = self.zo.call("zo.file.create", {"parent_folder_id": folder_id, "name": name, "content": text})
-        return {"file_id": created["id"], "version_id": created.get("current_version_id") or created.get("version_id") or "", "path": created.get("path") or name}
+        try:
+            created = self.zo.call("zo.file.create", {"parent_folder_id": folder_id, "name": name, "content": text})
+            return {"file_id": created["id"], "version_id": created.get("current_version_id") or created.get("version_id") or "", "path": created.get("path") or name}
+        except Exception as exc:
+            if "conflict" in str(exc).lower() or "exists" in str(exc).lower():
+                stem, dot, ext = name.rpartition(".")
+                alt = f"{stem}_{uuid.uuid4().hex[:6]}.{ext}" if dot else f"{name}_{uuid.uuid4().hex[:6]}"
+                created = self.zo.call("zo.file.create", {"parent_folder_id": folder_id, "name": alt, "content": text})
+                return {"file_id": created["id"], "version_id": created.get("current_version_id") or created.get("version_id") or "", "path": created.get("path") or alt}
+            raise
 
-    def _copy_file_to_folder(self, src_file_id: str, dst_folder_id: str, dst_name: str, content_type: str) -> dict[str, Any]:
+    def _copy_file_to_folder(self, src_file_id: str, dst_folder_id: str, dst_name: str, content_type: str, *, existing_file_id: str | None = None) -> dict[str, Any]:
         """Download raw bytes via signed URL and create/update target file using prepare_create/prepare_update."""
         media_type = content_type.split(";", 1)[0].strip()
         rd = self.zo.call("zo.file.read", {"file_id": src_file_id, "format": "url"})
@@ -487,11 +512,16 @@ class CinemaPromotionEngine:
             raw = resp.read()
         sha = hashlib.sha256(raw).hexdigest()
         existing = None
-        listed = self.zo.call("zo.kb.list", {"folder_id": dst_folder_id})
-        for e in listed.get("entries", []):
-            if e.get("kind") == "file" and e["file"]["name"] == dst_name:
-                existing = e["file"]
-                break
+        if existing_file_id:
+            try:
+                existing = self.zo.call("zo.file.get_metadata", {"file_id": existing_file_id})
+            except Exception:
+                existing = None
+        if not existing:
+            for e in self._safe_kb_list(dst_folder_id):
+                if e.get("kind") == "file" and e["file"]["name"] == dst_name:
+                    existing = e["file"]
+                    break
         if existing:
             prep = self.zo.call("zo.file.prepare_update", {"file_id": existing["id"], "media_type": media_type, "byte_length": len(raw)})
             put_headers = dict(prep.get("upload_headers") or {"Content-Type": media_type})
@@ -629,7 +659,7 @@ class CinemaPromotionEngine:
 
     def record_review(self, payload: dict[str, Any]) -> dict[str, Any]:
         piece_id = payload["piece_id"]
-        self._assert_cf_piece(piece_id)
+        _, _, _, piece_status, _ = self._assert_cf_piece(piece_id)
         env = self.get_envelope()
         stage = int(payload["stage"])
         round_num = int(payload.get("round", 1))
@@ -680,7 +710,7 @@ class CinemaPromotionEngine:
 
         escalation_task_id = None
         if verdict == "escalate" or (verdict == "revise" and round_num >= env["max_gate_rounds"]):
-            if not payload.get("skip_task"):
+            if not payload.get("skip_task") and piece_status != "escalated":
                 escalation_task_id = self._open_task(
                     title=f"Cinema Foundry · {piece_id} stage {stage} ({STAGE_NAMES.get(stage, stage)}) needs review",
                     body=f"Piece `{piece_id}` paused at round {round_num}/{env['max_gate_rounds']} with verdict `{verdict}` from `{critic_role}` (`{payload['critic_model']}`).\n\nReview ID: `{review_id}`",
@@ -715,6 +745,15 @@ class CinemaPromotionEngine:
         if not lint["passed"]:
             return {"promoted": False, "reason": "lint_failed", "lint": lint}
 
+        human_signoff = payload.get("human_signoff")
+        is_owner_escalation_override = (
+            isinstance(human_signoff, dict)
+            and human_signoff.get("approved") is True
+            and human_signoff.get("escalation_override") is True
+            and human_signoff.get("decided_by") == self.owner_user_id
+            and bool(str(human_signoff.get("reason") or "").strip())
+        )
+
         review_ids: list[str] = []
         if stage >= 1 and stage != 5:
             rev_rows = self.sql(
@@ -727,12 +766,32 @@ class CinemaPromotionEngine:
             if stage in (6, 7):
                 missing_roles = sorted({"visual_critic", "story_critic"} - roles)
                 if missing_roles:
-                    return {"promoted": False, "reason": "missing_required_approving_reviews", "missing_roles": missing_roles, "stage": stage, "round": round_num}
+                    if is_owner_escalation_override and round_num >= env["max_gate_rounds"]:
+                        all_rows = self.sql(
+                            """SELECT id FROM render_studio.gate_reviews
+                               WHERE piece_id=$1 AND stage=$2 AND round=$3""",
+                            [piece_id, stage, round_num],
+                            read=True,
+                        )
+                        review_ids = [r[0] for r in all_rows]
+                    else:
+                        return {"promoted": False, "reason": "missing_required_approving_reviews", "missing_roles": missing_roles, "stage": stage, "round": round_num}
+                else:
+                    review_ids = [r[0] for r in rev_rows]
             elif not rev_rows:
-                return {"promoted": False, "reason": "missing_approving_review", "stage": stage, "round": round_num}
-            review_ids = [r[0] for r in rev_rows]
+                if is_owner_escalation_override and round_num >= env["max_gate_rounds"]:
+                    all_rows = self.sql(
+                        """SELECT id FROM render_studio.gate_reviews
+                           WHERE piece_id=$1 AND stage=$2 AND round=$3""",
+                        [piece_id, stage, round_num],
+                        read=True,
+                    )
+                    review_ids = [r[0] for r in all_rows]
+                else:
+                    return {"promoted": False, "reason": "missing_approving_review", "stage": stage, "round": round_num}
+            else:
+                review_ids = [r[0] for r in rev_rows]
 
-        human_signoff = payload.get("human_signoff")
         if stage_name in pause_at and not (isinstance(human_signoff, dict) and human_signoff.get("approved") is True):
             self.sql("UPDATE render_studio.pieces SET status='paused', updated_at=now() WHERE id=$1", [piece_id])
             return {"promoted": False, "reason": "awaiting_human_signoff", "pause_stage": stage_name}
@@ -810,8 +869,12 @@ class CinemaPromotionEngine:
             mp4_info = self._copy_file_to_folder(payload["mp4_file_id"], self.site_films_folder_id, f"{slug}.mp4", "video/mp4")
 
         # Merge into Site/films.json with optimistic concurrency (expected_revision), preserving existing films.
-        listed = self.zo.call("zo.kb.list", {"folder_id": self.site_folder_id})
-        films_entry = next((e["file"] for e in listed.get("entries", []) if e.get("kind") == "file" and e["file"]["name"] == "films.json"), None)
+        films_entry = None
+        if self.films_json_file_id:
+            films_entry = self.zo.call("zo.file.get_metadata", {"file_id": self.films_json_file_id})
+        if not films_entry:
+            entries = self._safe_kb_list(self.site_folder_id)
+            films_entry = next((e["file"] for e in entries if e.get("kind") == "file" and e["file"]["name"] == "films.json"), None)
         from datetime import datetime, timezone
         entry_meta = dict(payload.get("catalog_entry") or {})
         entry_meta.update({

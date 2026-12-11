@@ -37,7 +37,10 @@ class FakeZo:
             self.reviews.append((params[0], params[4], params[5], params[6], params[12]))
             return {"results": [{"rows": [[params[0]]]}]}
         if "FROM render_studio.gate_reviews" in sql:
-            rows = [[r[0], r[3]] for r in self.reviews if r[1] == params[1] and r[2] == params[2] and r[4] == "approve"]
+            if "verdict='approve'" in sql:
+                rows = [[r[0], r[3]] for r in self.reviews if r[1] == params[1] and r[2] == params[2] and r[4] == "approve"]
+            else:
+                rows = [[r[0]] for r in self.reviews if r[1] == params[1] and r[2] == params[2]]
             return {"results": [{"rows": rows}]}
         if "FROM render_studio.active_canon_versions" in sql:
             return {"results": [{"rows": self.canon}]}
@@ -134,6 +137,40 @@ def test_cross_studio_refusal_and_score_bounds():
         raise AssertionError("expected score out of bounds error")
     except ValueError:
         pass
+
+
+def test_owner_escalation_override_only_at_round_cap():
+    zo = FakeZo(max_rounds=3)
+    eng = make_engine(zo)
+    eng.record_review({
+        "piece_id": "p1", "stage": 6, "round": 3, "critic_role": "visual_critic",
+        "critic_model": "openai/gpt-6.2-astra", "rubric_version": "cf-v2",
+        "attached_bible": True, "attached_keyframes": True, "verdict": "escalate",
+        "scores": {"overall": 6.1}, "skip_task": True,
+    })
+    art6 = {"attached_bible": True, "attached_keyframes": True, "keyframe_file_ids": ["kf1", "kf2"]}
+    # Non-owner cannot override an escalated round
+    non_owner = eng.promote({
+        "piece_id": "p1", "stage": 6, "round": 3, "artifact": art6,
+        "human_signoff": {"approved": True, "escalation_override": True, "decided_by": "agent_lead", "reason": "nope"},
+    }, promoted_by="workflow")
+    assert non_owner["promoted"] is False
+    assert non_owner["reason"] == "missing_required_approving_reviews"
+
+    # Owner cannot override before reaching max_gate_rounds
+    too_early = eng.promote({
+        "piece_id": "p1", "stage": 6, "round": 2, "artifact": art6,
+        "human_signoff": {"approved": True, "escalation_override": True, "decided_by": "owner_1", "reason": "early"},
+    }, promoted_by="workflow")
+    assert too_early["promoted"] is False
+
+    # Owner CAN resolve a round-cap escalation with an explicit recorded reason
+    ok = eng.promote({
+        "piece_id": "p1", "stage": 6, "round": 3, "artifact": art6,
+        "human_signoff": {"approved": True, "escalation_override": True, "decided_by": "owner_1", "reason": "Accept look craft; proceed to Stage 6b edit room."},
+    }, promoted_by="workflow")
+    assert ok["promoted"] is True
+    assert len(ok["gate_review_ids"]) == 1
 
 
 if __name__ == "__main__":

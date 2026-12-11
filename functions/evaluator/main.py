@@ -50,15 +50,15 @@ class RuntimeZo:
 
 def _gen(zo: RuntimeZo, model: str, system: str, user: str, effort: str = "high", schema: dict[str, Any] | None = None) -> str:
     req: dict[str, Any] = {
-        "workspace_id": zo.ws_id, "model": model, "reasoning_effort": effort,
-        "mode": "background",
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "workspace_id": zo.ws_id, "model": model, "reasoning": effort,
+        "instructions": system, "mode": "background",
+        "messages": [{"role": "user", "content": [{"type": "text", "text": user}]}],
     }
     if schema:
-        req["response_format"] = {"type": "json_schema", "name": "cf_eval", "schema": schema, "strict": True}
+        req["output"] = {"type": "object", "name": "cf_eval", "schema": schema}
     cur = zo.call("zo.model.generate_text", req)
     deadline = time.time() + 420
-    while cur.get("status") not in ("succeeded", None) and "output_text" not in cur:
+    while "run_id" in cur and cur.get("status") not in ("succeeded", None) and "text" not in cur and "output" not in cur:
         if time.time() > deadline:
             raise TimeoutError("eval model timed out")
         time.sleep(3)
@@ -68,8 +68,11 @@ def _gen(zo: RuntimeZo, model: str, system: str, user: str, effort: str = "high"
             break
         if cur.get("status") in ("failed", "cancelled", "expired"):
             raise RuntimeError(f"eval model failed: {cur.get('error')}")
-    if isinstance(cur.get("output_text"), str):
-        return cur["output_text"]
+    if isinstance(cur.get("output"), (dict, list)):
+        return json.dumps(cur["output"])
+    for k in ("text", "output_text"):
+        if isinstance(cur.get(k), str):
+            return cur[k]
     c = (cur.get("message") or {}).get("content", "")
     return c if isinstance(c, str) else "".join(x.get("text", "") for x in c if isinstance(x, dict))
 

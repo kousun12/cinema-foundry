@@ -53,14 +53,17 @@ MEDIUM_NOTE = (
 
 IMAGE_CAPS = {
     "google/gemini-nano-banana-3": {"supports_refs": True, "max_refs": 4, "aspects": ["21:9", "16:9", "8:1", "4:1", "4:3", "3:2", "1:1", "9:16", "3:4", "2:3", "1:4", "1:8", "5:4", "4:5"], "note": "Hero chained look-dev keyframes & recurring plates"},
-    "openai/gpt-image-2.5-flare": {"supports_refs": False, "max_refs": 0, "aspects": ["3:2", "1:1", "2:3"], "note": "Fast low-cost montage & texture plates"},
-    "openai/gpt-image-2.5-sunburst": {"supports_refs": False, "max_refs": 0, "aspects": ["3:2", "1:1", "2:3"], "note": "Higher-detail prompt-only plates"},
+    "openai/gpt-image-2.6-flare": {"supports_refs": False, "max_refs": 0, "aspects": ["3:2", "1:1", "2:3"], "note": "Fast low-cost montage & texture plates"},
+    "openai/gpt-image-2.6-sunburst": {"supports_refs": False, "max_refs": 0, "aspects": ["3:2", "1:1", "2:3"], "note": "Higher-detail prompt-only plates"},
+    "bfl/flux-3.1-image": {"supports_refs": False, "max_refs": 0, "aspects": ["21:9", "16:9", "3:2", "4:3", "1:1", "3:4", "2:3", "9:16"], "note": "Photographic & editorial prompt-only plates"},
     "bytedance/seedream-5.0-pro": {"supports_refs": False, "max_refs": 0, "aspects": [], "note": "2048x2048 JPEG prompt-only plates (omit aspect_ratio)"},
     "recraft/recraft-v4.1": {"supports_refs": False, "max_refs": 0, "aspects": [], "sizes": ["1024x1024", "1365x1024", "1024x1365", "1536x1024", "1024x1536", "1820x1024", "1024x1820"]},
 }
 RETIRED_IMAGE = {
     "google/gemini-3.1-flash-image": "google/gemini-nano-banana-3",
     "google/gemini-3.1-flash-lite-image": "google/gemini-nano-banana-3",
+    "openai/gpt-image-2.5-flare": "openai/gpt-image-2.6-flare",
+    "openai/gpt-image-2.5-sunburst": "openai/gpt-image-2.6-sunburst",
 }
 
 PITCH_SCHEMA = {
@@ -144,9 +147,12 @@ def _wait_run(zo: RuntimeZo, resp: dict[str, Any], max_wait: int = 540) -> dict[
     raise TimeoutError(f"model run timed out: {run_id}")
 
 
-def _extract_text(resp: dict[str, Any]) -> str:
-    if isinstance(resp.get("output_text"), str):
-        return resp["output_text"]
+def _extract_json_or_text(resp: dict[str, Any]) -> Any:
+    if isinstance(resp.get("output"), (dict, list)):
+        return resp["output"]
+    for k in ("text", "output_text"):
+        if isinstance(resp.get(k), str) and resp[k].strip():
+            return resp[k]
     msg = resp.get("message") or {}
     if isinstance(msg.get("content"), str):
         return msg["content"]
@@ -156,12 +162,25 @@ def _extract_text(resp: dict[str, Any]) -> str:
 
 
 def _write_text(zo: RuntimeZo, folder_id: str, name: str, text: str) -> dict[str, Any]:
-    listed = zo.call("zo.kb.list", {"folder_id": folder_id})
-    for e in listed.get("entries", []):
+    entries = []
+    try:
+        entries = zo.call("zo.kb.list", {"folder_id": folder_id}).get("entries", [])
+    except Exception as exc:
+        if "resource_not_found" not in str(exc).lower() and "permission_denied" not in str(exc).lower():
+            raise
+    for e in entries:
         if e.get("kind") == "file" and e["file"]["name"] == name:
             u = zo.call("zo.file.update", {"file_id": e["file"]["id"], "expected_revision": e["file"]["revision"], "content": text})
             return {"file_id": u["id"], "version_id": u.get("current_version_id") or "", "revision": u.get("revision"), "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}
-    c = zo.call("zo.file.create", {"parent_folder_id": folder_id, "name": name, "content": text})
+    try:
+        c = zo.call("zo.file.create", {"parent_folder_id": folder_id, "name": name, "content": text})
+    except Exception as exc:
+        if "conflict" in str(exc).lower() or "exists" in str(exc).lower():
+            stem, dot, ext = name.rpartition(".")
+            alt = f"{stem}_{int(time.time())}.{ext}" if dot else f"{name}_{int(time.time())}"
+            c = zo.call("zo.file.create", {"parent_folder_id": folder_id, "name": alt, "content": text})
+        else:
+            raise
     return {"file_id": c["id"], "version_id": c.get("current_version_id") or c.get("version_id") or "", "revision": c.get("revision"), "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}
 
 
@@ -249,26 +268,29 @@ def _op_concept_fanout(zo: RuntimeZo, payload: dict[str, Any]) -> dict[str, Any]
         req = {
             "workspace_id": zo.ws_id,
             "model": model,
-            "reasoning_effort": effort,
+            "reasoning": effort,
+            "instructions": sys_msg,
             "mode": "background",
             "messages": [
-                {"role": "system", "content": sys_msg},
-                {"role": "user", "content": f"Commission brief:\n{brief}\n\nPitch a singular, genuinely memorable {dur}s film taking the `{angle_id}` angle."},
+                {"role": "user", "content": [{"type": "text", "text": f"Commission brief:\n{brief}\n\nPitch a singular, genuinely memorable {dur}s film taking the `{angle_id}` angle."}]},
             ],
-            "response_format": {"type": "json_schema", "name": "cf_pitch", "schema": PITCH_SCHEMA, "strict": True},
+            "output": {"type": "object", "name": "cf_pitch", "schema": PITCH_SCHEMA},
         }
         started = zo.call("zo.model.generate_text", req)
         runs.append((angle_id, model, effort, started))
 
     raw_pitches = []
+    charges = []
     for angle_id, model, effort, started in runs:
         done = _wait_run(zo, started, max_wait=540)
-        parsed = json.loads(_extract_text(done))
+        val = _extract_json_or_text(done)
+        parsed = val if isinstance(val, dict) else json.loads(val)
         parsed["id"] = f"pitch_{angle_id}"
         parsed["angle"] = angle_id
         parsed["model"] = model
         parsed["reasoning_effort"] = effort
         raw_pitches.append(parsed)
+        charges.append({"model": model, "usd": (done.get("charge") or {}).get("usd"), "usage": done.get("usage")})
 
     rng = random.Random(seed)
     order = list(range(len(raw_pitches)))
@@ -284,7 +306,7 @@ def _op_concept_fanout(zo: RuntimeZo, payload: dict[str, Any]) -> dict[str, Any]
         p["label"] = lbl
         blind.append(p)
 
-    out = {"seed": seed, "blind_pitches": blind, "answer_key": key, "pitches": raw_pitches}
+    out = {"seed": seed, "blind_pitches": blind, "answer_key": key, "pitches": raw_pitches, "charges": charges}
     if payload.get("drafts_folder_id"):
         f_blind = _write_text(zo, payload["drafts_folder_id"], "s01_concepts_blind.json", json.dumps({"seed": seed, "pitches": blind}, indent=2))
         f_key = _write_text(zo, payload["drafts_folder_id"], "s01_concepts_full.json", json.dumps(out, indent=2))
@@ -301,16 +323,17 @@ def _op_rank_concepts(zo: RuntimeZo, payload: dict[str, Any]) -> dict[str, Any]:
     req = {
         "workspace_id": zo.ws_id,
         "model": model,
-        "reasoning_effort": effort,
+        "reasoning": effort,
+        "instructions": "Rank anonymized short-film concepts on a pinned 0-10 scale (meaning_and_subtext, originality_and_taste, visual_and_editing_ambition, feasibility). Reward singular voice, genuine thematic tension (including deliberate productive ambiguity), bold filmmaking form, and smart world scope. Penalize quaint tidy-fable cliches and empty shader screensavers. Return strict JSON.",
         "mode": "background",
         "messages": [
-            {"role": "system", "content": "Rank anonymized short-film concepts on a pinned 0-10 scale (meaning_and_subtext, originality_and_taste, visual_and_editing_ambition, feasibility). Reward singular voice, genuine thematic tension (including deliberate productive ambiguity), bold filmmaking form, and smart world scope. Penalize quaint tidy-fable cliches and empty shader screensavers. Return strict JSON."},
-            {"role": "user", "content": f"Brief: {brief}\n\nCandidates:\n{json.dumps(blind, indent=2)}"},
+            {"role": "user", "content": [{"type": "text", "text": f"Brief: {brief}\n\nCandidates:\n{json.dumps(blind, indent=2)}"}]},
         ],
-        "response_format": {"type": "json_schema", "name": "cf_rank", "schema": RANK_SCHEMA, "strict": True},
+        "output": {"type": "object", "name": "cf_rank", "schema": RANK_SCHEMA},
     }
     done = _wait_run(zo, zo.call("zo.model.generate_text", req), max_wait=420)
-    return {"model": model, "result": json.loads(_extract_text(done))}
+    val = _extract_json_or_text(done)
+    return {"model": model, "result": val if isinstance(val, dict) else json.loads(val), "charge": done.get("charge")}
 
 
 def _op_check_similarity(zo: RuntimeZo, payload: dict[str, Any]) -> dict[str, Any]:

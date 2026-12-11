@@ -56,6 +56,7 @@ def handler(input: dict[str, Any], context: Any) -> dict[str, Any]:
         productions_folder_id=cfg["productions_folder_id"],
         site_folder_id=cfg["site_folder_id"],
         site_films_folder_id=cfg["site_films_folder_id"],
+        films_json_file_id=cfg.get("films_json_file_id"),
     )
     promoted_by = f"cf_fn_run:{getattr(context, 'run_id', 'unknown')}"
     try:

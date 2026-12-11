@@ -51,6 +51,13 @@ def detect_spoken_tags(clean_text: str, tagged_text: str, transcript: str) -> li
     return sorted(set(hits))
 
 
+def _pick_time(w: dict[str, Any], *keys: str) -> float:
+    for k in keys:
+        if w.get(k) is not None:
+            return float(w[k])
+    return 0.0
+
+
 def normalize_words(segments_or_words: Any) -> list[dict[str, Any]]:
     raw: list[dict[str, Any]] = []
     if isinstance(segments_or_words, list):
@@ -59,12 +66,12 @@ def normalize_words(segments_or_words: Any) -> list[dict[str, Any]]:
                 raw.extend(item["words"])
             elif isinstance(item, dict) and ("text" in item or "word" in item):
                 raw.append(item)
-    scale = 0.001 if any(float(w.get("end", 0)) > 1000 for w in raw) else 1.0
+    scale = 0.001 if any(_pick_time(w, "end_second", "end_seconds", "end") > 1000 for w in raw) else 1.0
     return [
         {
             "text": str(w.get("text") or w.get("word") or ""),
-            "start": round(float(w.get("start", 0)) * scale, 4),
-            "end": round(float(w.get("end", 0)) * scale, 4),
+            "start": round(_pick_time(w, "start_second", "start_seconds", "start") * scale, 4),
+            "end": round(_pick_time(w, "end_second", "end_seconds", "end") * scale, 4),
         }
         for w in raw
     ]
